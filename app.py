@@ -1,3 +1,4 @@
+import os
 import re
 from pathlib import Path
 from typing import Dict, Tuple, Optional, List
@@ -10,13 +11,12 @@ import streamlit as st
 
 
 
+
 APP_TITLE = "LILA BLACK — Player Journey Visualization Tool"
-BASE_DIR = Path(r"C:\Users\Aho\OneDrive\Desktop\jobs\Assingment\player_data\player_data")
+BASE_DIR = Path(__file__).parent
 PLAYER_DATA_DIR = BASE_DIR / "player_data"
 MINIMAPS_DIR = BASE_DIR / "minimaps"
-
 MINIMAP_SIZE = 1024  
-
 MAP_CONFIG = {
     "AmbroseValley": {"scale": 900.0, "origin_x": -370.0, "origin_z": -473.0, "minimap": "AmbroseValley_Minimap.png"},
     "GrandRift": {"scale": 581.0, "origin_x": -290.0, "origin_z": -290.0, "minimap": "GrandRift_Minimap.png"},
@@ -34,8 +34,7 @@ ALL_EVENTS = sorted(list(EVENTS_MOVEMENT | EVENTS_KILL | EVENTS_DEATH | EVENTS_L
 
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
-
-
+#Helper Functions
 def is_human_user_id(user_id: str) -> bool:
     """Humans are UUIDs; bots are short numeric ids."""
     if user_id is None:
@@ -121,10 +120,10 @@ def load_day_dataframe(day_folder: str) -> pd.DataFrame:
 
     if "event" in out.columns:
         out["event"] = decode_event_col(out["event"])
-
     
+    # Detect humans vs bots
     out["is_human"] = out["user_id"].apply(is_human_user_id)
-
+    out["is_bot"] = ~out["is_human"]
     
     if "ts" in out.columns:
         out["ts"] = pd.to_datetime(out["ts"], errors="coerce")
@@ -305,32 +304,34 @@ def build_static_figure(
             )
         )
 
-    humans = df[df["is_human"]]
-    bots = df[~df["is_human"]]
+    bots = df[df["is_bot"]]
+    humans = df[~df["is_bot"]]
 
 
     if show_events.get("kills", True):
         add_event_trace("Human Kills", humans[humans["event"].isin(EVENTS_KILL)], "x", "kills", True)
         add_event_trace("Bot Kills", bots[bots["event"].isin(EVENTS_KILL)], "x-open", "kills", False)
 
-
     if show_events.get("deaths", True):
         add_event_trace("Human Deaths", humans[humans["event"].isin(EVENTS_DEATH)], "circle", "deaths", True)
         add_event_trace("Bot Deaths", bots[bots["event"].isin(EVENTS_DEATH)], "circle-open", "deaths", False)
 
-
     if show_events.get("storm", True):
         add_event_trace("Storm Deaths", df[df["event"].isin(EVENTS_STORM)], "triangle-up", "storm", True)
-
 
     if show_events.get("loot", True):
         add_event_trace("Loot", df[df["event"].isin(EVENTS_LOOT)], "diamond", "loot", True)
 
     fig.update_layout(
         height=720,
-        margin=dict(l=10, r=10, t=50, b=10),
-        title=f"{map_id} — match replay view",
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+        margin=dict(l=10, r=10, t=120, b=10),
+        title=dict(
+        text=f"{map_id} — match replay view",
+        x=0.5,
+        xanchor="center",
+        y=0.98
+    ),
+        legend=dict(orientation="h", yanchor="top", y=0.95, xanchor="center", x=0.5),
     )
     return fig
 
@@ -434,16 +435,16 @@ def build_animated_figure(
 st.set_page_config(page_title=APP_TITLE, layout="wide")
 st.title(APP_TITLE)
 
-with st.expander("Setup checklist", expanded=False):
-    st.markdown(
-        """
-- Put data in:
-  - `data/player_data/February_10/ ...`
-  - `data/minimaps/AmbroseValley_Minimap.png` etc.
-- Files in player folders have no `.parquet` extension — still valid parquet.
-- This tool uses **x and z** for 2D plotting; **y is elevation**.
-"""
-    )
+# with st.expander("Setup checklist", expanded=False):
+#     st.markdown(
+#         """
+# - Put data in:
+#   - `data/player_data/February_10/ ...`
+#   - `data/minimaps/AmbroseValley_Minimap.png` etc.
+# - Files in player folders have no `.parquet` extension — still valid parquet.
+# - This tool uses **x and z** for 2D plotting; **y is elevation**.
+# """
+#     )
 
 day_folders = list_day_folders()
 if not day_folders:
