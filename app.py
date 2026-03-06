@@ -1,4 +1,3 @@
-import os
 import re
 from pathlib import Path
 from typing import Dict, Tuple, Optional, List
@@ -8,8 +7,6 @@ import pyarrow.parquet as pq
 from PIL import Image
 import plotly.graph_objects as go
 import streamlit as st
-
-
 
 
 APP_TITLE = "LILA BLACK — Player Journey Visualization Tool"
@@ -41,7 +38,6 @@ def is_human_user_id(user_id: str) -> bool:
         return False
     return bool(UUID_RE.match(str(user_id)))
 
-
 def decode_event_col(series: pd.Series) -> pd.Series:
     """event column may be bytes in parquet; decode to str."""
     def _decode(x):
@@ -52,7 +48,6 @@ def decode_event_col(series: pd.Series) -> pd.Series:
                 return str(x)
         return x
     return series.apply(_decode).astype(str)
-
 
 def world_to_minimap_px(x: float, z: float, map_id: str) -> Tuple[float, float]:
     """
@@ -69,22 +64,18 @@ def world_to_minimap_px(x: float, z: float, map_id: str) -> Tuple[float, float]:
     py = (1.0 - v) * MINIMAP_SIZE
     return px, py
 
-
 def clamp_to_image(px: np.ndarray, py: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     px = np.clip(px, 0, MINIMAP_SIZE - 1)
     py = np.clip(py, 0, MINIMAP_SIZE - 1)
     return px, py
-
 
 def list_day_folders() -> List[str]:
     if not PLAYER_DATA_DIR.exists():
         return []
     return sorted([p.name for p in PLAYER_DATA_DIR.iterdir() if p.is_dir()])
 
-
 def minimap_path(map_id: str) -> Path:
     return MINIMAPS_DIR / MAP_CONFIG[map_id]["minimap"]
-
 
 @st.cache_data(show_spinner=False)
 def load_day_dataframe(day_folder: str) -> pd.DataFrame:
@@ -130,7 +121,6 @@ def load_day_dataframe(day_folder: str) -> pd.DataFrame:
 
     return out
 
-
 def prepare_match(df_day: pd.DataFrame, match_id: str, map_id: str) -> pd.DataFrame:
     """Filter to a single match + map and compute minimap coords and time offsets."""
     df = df_day[(df_day["match_id"] == match_id) & (df_day["map_id"] == map_id)].copy()
@@ -150,7 +140,6 @@ def prepare_match(df_day: pd.DataFrame, match_id: str, map_id: str) -> pd.DataFr
     df = df.sort_values(["t_sec", "user_id"]).reset_index(drop=True)
     return df
 
-
 def world_to_minimap_px_vec(x: np.ndarray, z: np.ndarray, map_id: str) -> Tuple[np.ndarray, np.ndarray]:
     cfg = MAP_CONFIG[map_id]
     u = (x - cfg["origin_x"]) / cfg["scale"]
@@ -158,7 +147,6 @@ def world_to_minimap_px_vec(x: np.ndarray, z: np.ndarray, map_id: str) -> Tuple[
     px = u * MINIMAP_SIZE
     py = (1.0 - v) * MINIMAP_SIZE
     return clamp_to_image(px, py)
-
 
 def add_minimap_background(fig: go.Figure, map_id: str) -> None:
     img_path = minimap_path(map_id)
@@ -185,9 +173,7 @@ def add_minimap_background(fig: go.Figure, map_id: str) -> None:
     fig.update_xaxes(range=[0, MINIMAP_SIZE], showgrid=False, zeroline=False, visible=False)
     fig.update_yaxes(range=[MINIMAP_SIZE, 0], showgrid=False, zeroline=False, visible=False)  
 
-
 def event_symbol(event: str) -> str:
-    # Plotly marker symbols: https://plotly.com/python/marker-style/
     if event in EVENTS_KILL:
         return "x"
     if event in EVENTS_DEATH:
@@ -197,7 +183,6 @@ def event_symbol(event: str) -> str:
     if event in EVENTS_STORM:
         return "triangle-up"
     return "circle-open"
-
 
 def build_static_figure(
     df_match: pd.DataFrame,
@@ -335,7 +320,6 @@ def build_static_figure(
     )
     return fig
 
-
 def build_animated_figure(
     df_match: pd.DataFrame,
     map_id: str,
@@ -397,7 +381,7 @@ def build_animated_figure(
                         args=[
                             None,
                             {
-                                "frame": {"duration": int(step_seconds * 1000), "redraw": True},
+                                "frame": {"duration": int(step_seconds * 3000), "redraw": True},
                                 "fromcurrent": True,
                                 "transition": {"duration": 0},
                             },
@@ -435,22 +419,10 @@ def build_animated_figure(
 st.set_page_config(page_title=APP_TITLE, layout="wide")
 st.title(APP_TITLE)
 
-# with st.expander("Setup checklist", expanded=False):
-#     st.markdown(
-#         """
-# - Put data in:
-#   - `data/player_data/February_10/ ...`
-#   - `data/minimaps/AmbroseValley_Minimap.png` etc.
-# - Files in player folders have no `.parquet` extension — still valid parquet.
-# - This tool uses **x and z** for 2D plotting; **y is elevation**.
-# """
-#     )
-
 day_folders = list_day_folders()
 if not day_folders:
     st.error(f"Could not find day folders at `{PLAYER_DATA_DIR}`. Please place your data there.")
     st.stop()
-
 
 st.sidebar.header("Filters")
 day_folder = st.sidebar.selectbox("Day folder", day_folders, index=0)
@@ -497,7 +469,7 @@ if mode == "Interactive (slider)":
     t_max = st.sidebar.slider("Show up to time (seconds)", min_value=0.0, max_value=max(t_end, 1.0), value=min(t_end, 60.0), step=1.0)
 else:
     st.sidebar.subheader("Animation")
-    step_seconds = st.sidebar.slider("Frame step (seconds)", min_value=1.0, max_value=10.0, value=2.0, step=1.0)
+    step_seconds = st.sidebar.slider("Frame step (seconds)", min_value=0.2, max_value=5.0, value=1.0, step=0.1)
 
 
 c1, c2, c3, c4 = st.columns(4)
@@ -558,6 +530,6 @@ with right:
         else:
             st.metric("Movement coverage (proxy)", "n/a")
 
-    st.subheader("Debug / Data peek")
+    # st.subheader("Debug / Data peek")
     st.write("Sample rows:")
     st.dataframe(df_match.head(20), use_container_width=True, height=260)
